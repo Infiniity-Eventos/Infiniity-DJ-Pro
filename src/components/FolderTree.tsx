@@ -3,6 +3,7 @@ import { useStore } from "../state/store";
 import type { FolderNode } from "../lib/tauri";
 import { moveTrack } from "../lib/tauri";
 import { reloadLibrary } from "../lib/library";
+import { contieneTexto, paraBuscar } from "../lib/texto";
 
 /**
  * Panel izquierdo con DOS modos:
@@ -82,7 +83,9 @@ export function FolderTree() {
   const setVista = useStore((s) => s.setVistaCarpetas);
   // Buscador del panel: filtra carpetas o artistas por nombre.
   const [filtro, setFiltro] = useState("");
-  const q = filtro.trim().toLowerCase();
+  // Sin tildes: "electronica" encuentra la carpeta "Electronica" y "Mon
+  // Laferte" se encuentra escribiendo "mon laferte" o "Món Lafertë".
+  const q = paraBuscar(filtro);
 
   // Carpetas de primer nivel: "Sin clasificar" primero (es la bandeja de
   // entrada), el resto de MAS a MENOS canciones (pedido 2026-10-19: lo que mas
@@ -148,11 +151,11 @@ export function FolderTree() {
       />
 
       {vista === "generos" &&
-        carpetas.filter((n) => !q || n.name.toLowerCase().includes(q)).map((n) => <FilaCarpeta key={n.path} node={n} />)}
+        carpetas.filter((n) => !q || contieneTexto(n.name, q)).map((n) => <FilaCarpeta key={n.path} node={n} />)}
 
       {vista === "artistas" && (
         <>
-          {artistas.lista.filter(([a]) => !q || a.toLowerCase().includes(q)).map(([a, n]) => (
+          {artistas.lista.filter(([a]) => !q || contieneTexto(a, q)).map(([a, n]) => (
             <div
               key={a}
               className={`folder-row ${selectedArtist === a ? "active" : ""}`}

@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from comun import (AUDIO_EXT, CATALOGO, clave_normal, duracion_segundos, es_mix,  # noqa: E402
                    limpiar_nombre)
 
-UA = "InfiniityDJ-Organizar/1.0 (sinfiniity@gmail.com)"
+UA = "InfiniityDJ-Organizar/1.0"
 
 # Genero de internet (Deezer/iTunes, en minusculas) -> carpeta del catalogo.
 # Lo que no este aqui queda "?" y lo decide Claude (D14: muy por encima, colombianizado).

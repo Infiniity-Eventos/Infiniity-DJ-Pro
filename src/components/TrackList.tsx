@@ -7,6 +7,7 @@ import { partirArtistas } from "./FolderTree";
 import { useStore, type DeckId } from "../state/store";
 import { analyzeBpm, type TrackInfo } from "../lib/tauri";
 import { fmtTime } from "../lib/format";
+import { contieneTexto, paraBuscar } from "../lib/texto";
 
 // Icono de arrastre: una imagen precargada (SVG). Usar una <img> lista de
 // antemano es lo mas compatible con WebKitGTK; asi al arrastrar se ve solo una
@@ -46,16 +47,14 @@ export function TrackList() {
 
   const tracks = useMemo(() => {
     if (!library) return [];
-    const q = search.trim().toLowerCase();
+    // Sin tildes ni mayusculas: "musica ligera" encuentra "De Música Ligera"
+    // (si no, la gente cree que no esta y la vuelve a bajar).
+    const q = paraBuscar(search);
     return library.tracks.filter((t) => {
       // Con texto en el buscador se busca en TODA la biblioteca (todos los
       // generos y artistas), no solo en la carpeta/artista seleccionado.
       if (q) {
-        return (
-          t.name.toLowerCase().includes(q) ||
-          (t.title ?? "").toLowerCase().includes(q) ||
-          (t.artist ?? "").toLowerCase().includes(q)
-        );
+        return contieneTexto(t.name, q) || contieneTexto(t.title, q) || contieneTexto(t.artist, q);
       }
       const inFolder = !selectedFolder || t.folder.startsWith(selectedFolder);
       // Un artista "aparece" en la cancion si es uno de sus colaboradores.
