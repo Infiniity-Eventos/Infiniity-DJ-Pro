@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><body><script>
+const modo = new URLSearchParams(location.search).get('modo');
+const N = 40, SEG = 240, SR = 48000;
+function wav(semilla){ // WAV 16 bits estereo de 4 min, distinto en cada cancion
+  const n = SEG*SR, buf = new ArrayBuffer(44+n*4), v = new DataView(buf);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
+  v.setUint32(24,SR,true);v.setUint32(28,SR*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*4,true);
+  const a = new Int16Array(buf,44); const f = 2*Math.PI*(220+semilla)/SR;
+  for(let i=0;i<n;i++){const x=(Math.sin(i*f)*8000)|0; a[2*i]=x; a[2*i+1]=x;}
+  return buf;
+}
+const ctx = new AudioContext({sampleRate:SR});
+const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(ctx.destination);
+const d = {buffer:null, source:null};
+function soltar(src){ src.onended=null; try{src.disconnect()}catch{} try{src.buffer=null}catch{} }
+function parar(){ // stopSource
+  if(!d.source) return; const s=d.source; d.source=null;
+  try{s.stop()}catch{}
+  if(modo==='nueva') soltar(s); else s.disconnect();
+}
+async function cargar(i){ // load
+  parar();
+  if(modo==='nueva') d.buffer=null;
+  const b = await ctx.decodeAudioData(wav(i));
+  d.buffer=b;
+}
+function sonar(){ // startFrom
+  const s=ctx.createBufferSource(); s.buffer=d.buffer; s.connect(g);
+  s.onended=()=>{ if(d.source!==s) return; };
+  s.start(0,0); d.source=s;
+}
+const espera=ms=>new Promise(r=>setTimeout(r,ms));
+window.empezar=()=>{ ctx.resume(); (async()=>{
+  await espera(1500); if(ctx.state!=='running'){document.title='error motor '+ctx.state;return;} document.title='inicio '+ctx.state; await espera(3000);
+  for(let i=0;i<N;i++){ await cargar(i); sonar(); await espera(400); document.title='c'+(i+1); }
+  parar(); document.title='fin'; await espera(20000); document.title='listo';
+})().catch(e=>document.title='error '+e); };
+document.title='preparada';
+</script>
