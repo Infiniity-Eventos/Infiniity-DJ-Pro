@@ -16,9 +16,13 @@
  * cancion nueva arranca EN SU PRIMER GOLPE justo en un golpe de la que suena,
  * programado con precision de muestra en el reloj del motor (`source.start(when)`).
  *
- * RENDIMIENTO/RAM: cada deck mantiene UN AudioBuffer decodificado (~80MB por
- * cancion). Maximo 2 a la vez; al cargar otra cancion en un deck, el buffer
- * anterior queda libre para el recolector de basura.
+ * RENDIMIENTO/RAM: cada deck mantiene UN AudioBuffer decodificado (~95MB por
+ * cancion de 4 min). Maximo 2 a la vez. OJO en WebKitGTK: una fuente que YA
+ * SONO y se paro sigue viva por dentro y se queda con su AudioBuffer aunque se
+ * desconecte, asi que cada cancion tocada dejaba ~95MB sin liberar (fuga del
+ * evento, 0.4.71). Por eso `soltarFuente()` le quita el buffer a la fuente y el
+ * aviso de fin, y `load()` suelta la cancion vieja ANTES de decodificar la nueva
+ * (si no, por un momento hay tres canciones en memoria).
  *
  * Grafo por deck:  BufferSource -> normGain -> volumeGain -> xfadeGain -> master -> salida
  */
@@ -134,6 +138,27 @@ export interface OpcionesTransicion {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Deja una fuente ya detenida sin nada que retenga el audio: sin aviso de fin
+ * (su closure apunta al deck), desconectada y SIN buffer. WebKitGTK no libera
+ * del todo una fuente que ya sono, y con el buffer puesto se quedaba con la
+ * cancion entera (~95MB por cancion tocada). Poner el buffer en null esta
+ * permitido aunque ya se haya usado (solo se prohibe asignar OTRO buffer).
+ */
+function soltarFuente(src: AudioBufferSourceNode): void {
+  src.onended = null;
+  try {
+    src.disconnect();
+  } catch {
+    /* ya estaba desconectada */
+  }
+  try {
+    src.buffer = null;
+  } catch {
+    /* algun motor no deja: al menos ya no esta conectada */
+  }
+}
 
 /** Se ignoran silencios mas cortos que esto (no vale la pena recortar). */
 const MIN_RECORTE = 0.05;
@@ -444,6 +469,8 @@ class AudioEngine {
         e!.source = null;
         useStore.getState().setEfectoSonando(id, false);
       }
+      // El buffer del efecto se queda guardado en `e` (se reusa); la fuente no.
+      soltarFuente(src);
       gain.disconnect();
     };
     e.source = src;
@@ -589,14 +616,15 @@ class AudioEngine {
     const d = this.deck(id);
     this.plegarRampa(id);
     if (d.source) {
+      const src = d.source;
       d.endedGuard = true;
+      d.source = null;
       try {
-        d.source.stop();
+        src.stop();
       } catch {
         /* ya estaba detenida */
       }
-      d.source.disconnect();
-      d.source = null;
+      soltarFuente(src);
     }
   }
 
@@ -636,6 +664,9 @@ class AudioEngine {
       if (d.source !== src) return;
       if (d.endedGuard) return; // lo paramos nosotros (pausa/seek/carga)
       // Fin natural de la cancion: queda lista para sonar otra vez desde el inicio.
+      // La fuente ya no sirve: se suelta para que no retenga el audio (ver arriba).
+      d.source = null;
+      soltarFuente(src);
       d.playing = false;
       d.offset = this.inicioUtil(d);
       useStore.getState().patchDeck(id, { isPlaying: false });
@@ -670,6 +701,11 @@ class AudioEngine {
     d.rate = 1;
     d.naturalBpm = naturalBpm;
     d.analisis = null;
+    // Soltar la cancion anterior YA, antes de leer y decodificar la nueva: si
+    // no, mientras se prepara hay tres canciones en memoria (la del otro deck,
+    // la vieja de este y la nueva). Mientras carga nadie la usa: play() y la
+    // transicion esperan a que termine la carga.
+    d.buffer = null;
     this.resetFx(id); // otra cancion, perillas al neutro (S4)
 
     const { patchDeck } = useStore.getState();
