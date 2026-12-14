@@ -155,8 +155,9 @@ function soltarFuente(src: AudioBufferSourceNode): void {
   }
   try {
     src.buffer = null;
-  } catch {
-    /* algun motor no deja: al menos ya no esta conectada */
+  } catch (err) {
+    // Si el motor no deja, la cancion se queda en RAM: que se sepa.
+    console.warn("[AudioEngine] no se pudo soltar el audio de la fuente", err);
   }
 }
 
